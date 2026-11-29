@@ -44,44 +44,72 @@ function texel(mat, x, y, depth, theme) {
     if (theme === 'jungle' || theme === 'cave' || theme === 'night') { if (ly < 3 || lx < 3) shade = -0.35; else if (ly < 6 || lx < 6) shade = 0.1; }
     n = fbm(x / 28, y / 28);
     if (n > 0.66) shade -= 0.12;
+    shade += Math.sin(y * 0.085 + fbm(x / 140, y / 50) * 3.2) * 0.07;           // strata
+    if (Math.abs(vnoise(x / 16, y / 16) - 0.5) < 0.018) shade -= 0.22;         // hairline cracks
   } else if (mat === 'sand') {
     n = 0.5 + Math.sin(x * 0.03 + y * 0.12 + vnoise(x / 80, y / 80) * 4) * 0.25 + hash(x, y) * 0.15;
   } else if (mat === 'crystal') {
     const f = Math.abs(((x * 0.7 + y) % 60) - 30) / 30;
     n = f * 0.6 + n * 0.4;
   }
+  shade += (vnoise(x / 260, y / 260) - 0.5) * 0.26;                            // macro light variation
   const m = Math.max(0, Math.min(1, 0.25 + n * 0.75 - k * 0.55 + shade));
   r = lo[0] + (hi[0] - lo[0]) * m; g = lo[1] + (hi[1] - lo[1]) * m; b = lo[2] + (hi[2] - lo[2]) * m;
   return [r, g, b];
 }
 
-export function buildTerrainLayer(terrain, theme) {
-  const cv = makeCanvas(W, H);
-  const ctx = cv.getContext('2d');
-  const img = ctx.createImageData(W, H);
+// k = render scale (1 = 1920x960). The texture is sampled per output pixel so edges and
+// grain stay crisp on high-DPI screens; collision still uses the 1:1 mask.
+export function buildTerrainLayer(terrain, theme, k = 1) {
+  const Wk = Math.round(W * k), Hk = Math.round(H * k);
+  const tex = makeCanvas(Wk, Hk);
+  const ctx = tex.getContext('2d');
+  const img = ctx.createImageData(Wk, Hk);
   const d = img.data, m = terrain.mask;
-  const top = new Int16Array(W).fill(-1000);
-  // depth from the nearest surface above, per column
-  const depth = new Uint16Array(W);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x, v = m[i];
-      if (!v) { depth[x] = 0; continue; }
-      depth[x] = Math.min(999, depth[x] + 1);
+  const at = (x, y) => (x < 0 || x >= W ? 1 : y < 0 || y >= H ? 0 : m[y * W + x]);
+  const depth = new Float32Array(Wk);
+  const inv = 1 / k;
+  const sparkle = theme === 'ice' || theme === 'cave';
+  const sparkles = [];
+  for (let py = 0; py < Hk; py++) {
+    const y = py * inv, my = y | 0;
+    for (let px = 0; px < Wk; px++) {
+      const x = px * inv, mx = x | 0, v = at(mx, my);
+      if (!v) { depth[px] = 0; continue; }
+      depth[px] += inv;
+      const dp = depth[px];
       const name = MATERIAL_NAMES[v];
-      let [r, g, b] = texel(name, x, y, depth[x], theme);
-      // edge lighting
-      const up = y > 0 ? m[i - W] : 0, left = x > 0 ? m[i - 1] : 1, right = x < W - 1 ? m[i + 1] : 1, down = y < H - 1 ? m[i + W] : 1;
-      if (!left || !right || !down) { r *= 0.62; g *= 0.62; b *= 0.66; }
-      else if (x > 2 && !m[i - 3] || x < W - 3 && !m[i + 3]) { r *= 0.85; g *= 0.85; b *= 0.88; }
-      if (depth[x] <= 3) { r = r * 0.55 + 255 * 0.45; g = g * 0.55 + 255 * 0.45; b = b * 0.55 + 255 * 0.45; }
-      if (y < H - 4 && !m[i + 4 * W] && down) { r *= 0.8; g *= 0.8; b *= 0.85; }
-      d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+      let [r, g, b] = texel(name, x, y, dp, theme);
+      // rim + edge darkening (silhouette read)
+      if (!at(mx - 1, my) || !at(mx + 1, my) || !at(mx, my + 1)) { r *= 0.6; g *= 0.6; b *= 0.66; }
+      // pseudo-normal bevel: key light from the upper left
+      let lit = 0;
+      if (!at(mx - 3, my - 3)) lit += 0.24; else if (!at(mx - 7, my - 7)) lit += 0.11; else if (!at(mx - 12, my - 12)) lit += 0.04;
+      if (!at(mx + 4, my + 4)) lit -= 0.26; else if (!at(mx + 9, my + 9)) lit -= 0.12; else if (!at(mx + 15, my + 15)) lit -= 0.05;
+      // soft cap highlight just under the top surface
+      if (dp <= 3) lit += 0.42 * (1 - dp / 4);
+      // ambient occlusion under overhangs
+      if (my < H - 4 && !at(mx, my + 4) && at(mx, my + 1)) lit -= 0.15;
+      const grain = (hash(px, py) - 0.5) * 9;
+      if (lit > 0) { r += (255 - r) * lit; g += (255 - g) * lit; b += (255 - b) * lit; }
+      else { r *= 1 + lit; g *= 1 + lit; b *= 1 + lit * 0.85; }
+      const o = (py * Wk + px) * 4;
+      d[o] = r + grain; d[o + 1] = g + grain; d[o + 2] = b + grain; d[o + 3] = 255;
+      if (sparkle && dp < 60 && (name === 'ice' || name === 'crystal' || name === 'snow') && hash(px * 7, py * 13) < 0.00035 / (k * k)) sparkles.push([x, y, hash(px, py) * 6.28]);
     }
   }
   ctx.putImageData(img, 0, 0);
+  ctx.save(); ctx.scale(k, k);
   decorateSurfaces(ctx, terrain, theme);
-  return cv;
+  ctx.restore();
+  // final layer: terrain casting a soft shadow onto the background
+  const out = makeCanvas(Wk, Hk);
+  const o = out.getContext('2d');
+  o.shadowColor = theme === 'cave' || theme === 'night' ? 'rgba(0,0,0,0.55)' : 'rgba(20,30,50,0.32)';
+  o.shadowBlur = 26 * k; o.shadowOffsetX = 6 * k; o.shadowOffsetY = 10 * k;
+  o.drawImage(tex, 0, 0);
+  out.sparkles = sparkles.slice(0, 160);
+  return out;
 }
 
 // snow caps, grass, icicles, moss... on surfaces found in the mask
@@ -165,9 +193,37 @@ function tree(ctx, x, y, h, c1, c2) {
   ctx.beginPath(); ctx.moveTo(x - h * 0.28, y - h * 0.25); ctx.lineTo(x, y - h); ctx.lineTo(x + h * 0.28, y - h * 0.25); ctx.closePath(); ctx.fill();
 }
 
-export function buildBackground(theme) {
-  const cv = makeCanvas(W, H);
+const HAZE = { ice: [214, 236, 248, 0.42], jungle: [205, 230, 200, 0.36], desert: [255, 226, 180, 0.38], cave: [70, 52, 120, 0.4], night: [60, 70, 140, 0.36] };
+export function buildBackground(theme, k = 1) {
+  const cv = makeCanvas(Math.round(W * k), Math.round(H * k));
   const ctx = cv.getContext('2d');
+  ctx.scale(k, k);
+  paintBackground(ctx, theme);
+  // atmospheric perspective: the background fades into a theme-tinted haze towards the playfield
+  const [hr, hg, hb, ha] = HAZE[theme] || HAZE.ice;
+  const fog = ctx.createLinearGradient(0, H * 0.35, 0, H);
+  fog.addColorStop(0, `rgba(${hr},${hg},${hb},0)`); fog.addColorStop(0.6, `rgba(${hr},${hg},${hb},${ha * 0.7})`); fog.addColorStop(1, `rgba(${hr},${hg},${hb},${ha})`);
+  ctx.fillStyle = fog; ctx.fillRect(0, 0, W, H);
+  return cv;
+}
+
+// colour grade: warm key light from the upper left + vignette (drawn over the whole frame)
+const GRADE = { ice: [255, 250, 235, 0.10, 0.22], jungle: [255, 240, 190, 0.12, 0.26], desert: [255, 214, 150, 0.14, 0.24], cave: [190, 160, 255, 0.10, 0.42], night: [180, 200, 255, 0.10, 0.4] };
+export function buildGrade(theme, k = 1) {
+  const cv = makeCanvas(Math.round(W * k), Math.round(H * k));
+  const ctx = cv.getContext('2d');
+  ctx.scale(k, k);
+  const [r, g, b, key, vig] = GRADE[theme] || GRADE.ice;
+  const kl = ctx.createRadialGradient(W * 0.18, -H * 0.1, 50, W * 0.18, -H * 0.1, W * 0.9);
+  kl.addColorStop(0, `rgba(${r},${g},${b},${key})`); kl.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = kl; ctx.fillRect(0, 0, W, H);
+  const v = ctx.createRadialGradient(W / 2, H * 0.52, H * 0.45, W / 2, H * 0.52, W * 0.66);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(8,10,20,${vig})`);
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  return cv;
+}
+
+function paintBackground(ctx, theme) {
   const sky = (stops) => { const g = ctx.createLinearGradient(0, 0, 0, H); stops.forEach(([o, c]) => g.addColorStop(o, c)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); };
   if (theme === 'ice') {
     sky([[0, '#8ec9ec'], [0.55, '#d8f0fb'], [1, '#f2fbff']]);
@@ -234,7 +290,6 @@ export function buildBackground(theme) {
     for (let x = 0; x < W; x += 60) { ctx.fillStyle = '#1a142d'; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 30, 60 + fbm(x * 0.01, 3) * 180); ctx.lineTo(x + 60, 0); ctx.fill(); }
     for (let i = 0; i < 40; i++) { const x = hash(i, 1) * W, y = 300 + hash(i, 2) * 600; const g = ctx.createRadialGradient(x, y, 0, x, y, 14); g.addColorStop(0, 'rgba(200,170,255,0.7)'); g.addColorStop(1, 'rgba(200,170,255,0)'); ctx.fillStyle = g; ctx.fillRect(x - 14, y - 14, 28, 28); }
   }
-  return cv;
 }
 
 function blob(ctx, x, y, r, c) { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.arc(x + r * 0.7, y + r * 0.2, r * 0.8, 0, 7); ctx.arc(x - r * 0.7, y + r * 0.25, r * 0.75, 0, 7); ctx.fill(); }

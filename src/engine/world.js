@@ -175,7 +175,7 @@ export class World {
     p.state = 'walk'; p.spin = false;
     if (Math.abs(p.vx) > 0.4) p.dir = Math.sign(p.vx);
     p.vx = 0; p.vy = 0;
-    this.emit('land', p.x, p.y, { hard: fall > 200 });
+    this.emit('land', p.x, p.y, { hard: fall > 200, id: p.id });
   }
 
   interact(p) {
@@ -202,7 +202,7 @@ export class World {
   kill(p, why) {
     if (p.state === 'dead') return;
     p.state = 'dead'; p.why = why; p.t = 0; this.dead++;
-    this.emit('dead', p.x, Math.min(p.y, H - 10), { why });
+    this.emit('dead', p.x, Math.min(p.y, H - 10), { why, id: p.id });
   }
 
   finish() {

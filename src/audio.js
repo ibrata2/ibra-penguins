@@ -23,12 +23,18 @@ export class Audio {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
-    this.master = this.ctx.createGain(); this.master.connect(this.ctx.destination);
+    this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 1; this.master.connect(this.ctx.destination);
     this.mBus = this.ctx.createGain(); this.mBus.gain.value = this.musicVol * 0.35; this.mBus.connect(this.master);
     this.sBus = this.ctx.createGain(); this.sBus.gain.value = this.sfxVol * 0.6; this.sBus.connect(this.master);
     this.delay = this.ctx.createDelay(1); this.delay.delayTime.value = 0.32;
     const fb = this.ctx.createGain(); fb.gain.value = 0.38;
     this.delay.connect(fb); fb.connect(this.delay); this.delay.connect(this.mBus);
+  }
+
+  setMuted(on) {
+    this.muted = on;
+    if (this.master) this.master.gain.value = on ? 0 : 1;
+    if (this.fileMusic) this.fileMusic.muted = on;
   }
 
   setVolumes(m, s) {

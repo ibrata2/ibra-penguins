@@ -1,0 +1,15 @@
+{
+  "image": "penguin.png",
+  "cell": [160, 160],
+  "anchor": [80, 150],
+  "scale": 0.385,
+  "facing": "right",
+  "hat": [86, 22],
+  "anims": {
+    "idle":  { "row": 0, "frames": 12, "fps": 8 },
+    "walk":  { "row": 1, "frames": 16, "fps": 22 },
+    "fall":  { "row": 2, "frames": 12, "fps": 14 },
+    "fly":   { "row": 3, "frames": 12, "fps": 16 },
+    "float": { "row": 4, "frames": 12, "fps": 10 }
+  }
+}

@@ -26,7 +26,7 @@ export const GADGETS = {
       p.state = 'air'; p.fallTop = p.y; p.cool = 30; p.spin = true;
       if (Math.abs(p.vx) > 0.3) p.dir = Math.sign(p.vx);
       g.fire = 12;
-      world.emit('cannon', g.x, g.y - 30);
+      world.emit('cannon', g.x, g.y - 30, { id: p.id });
       return true;
     },
   },
@@ -42,7 +42,7 @@ export const GADGETS = {
       p.vy = -13.5; p.vx = p.dir * 2.6; p.y = g.y - 20;
       p.state = 'air'; p.fallTop = p.y; p.cool = 16;
       g.fire = 14;
-      world.emit('spring', g.x, g.y);
+      world.emit('spring', g.x, g.y, { id: p.id });
       return true;
     },
   },

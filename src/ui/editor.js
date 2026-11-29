@@ -48,7 +48,7 @@ export class Editor {
   rebuild(terrain) {
     this.world = new World(this.level, { headless: true });
     this.world.coins.forEach((c) => (c.taken = false));
-    if (terrain) this.app.renderer.load(this.world);
+    if (terrain) this.app.renderer.load(this.world, true);
   }
 
   buildUI() {

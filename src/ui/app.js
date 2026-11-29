@@ -4,6 +4,7 @@ import { GADGETS, GADGET_ORDER } from '../engine/gadgets.js';
 import { W, H } from '../engine/terrain.js';
 import { WORLDS, ALL_LEVELS } from '../levels/index.js';
 import { Renderer } from '../render/renderer.js';
+import { loadSprites } from '../render/sprites.js';
 import { drawGadgetIcon, drawPenguin, HATS } from '../render/art.js';
 import { buildBackground, buildTerrainLayer } from '../render/scenery.js';
 import { Audio } from '../audio.js';
@@ -17,7 +18,7 @@ const hud = $('#hud'), topbar = $('#topbar'), selbar = $('#selbar');
 const renderer = new Renderer(canvas);
 const audio = new Audio();
 const native = window.ibra || null;           // Electron bridge (preload.cjs)
-let VERSION = '1.0.2';
+let VERSION = '1.1.0';
 
 // ---------------- update check ----------------
 // Reads version.json from the project (edit that file to announce a new version).
@@ -55,8 +56,12 @@ function fit() {
   stage.style.left = '50%'; stage.style.top = '50%';
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
   stage.style.transformOrigin = '50% 50%';
+  // crisp rendering: draw at the real screen resolution (stage scale × device pixel ratio)
+  clearTimeout(fit.t);
+  fit.t = setTimeout(() => renderer.setScale(scale * (window.devicePixelRatio || 1)), 150);
 }
 addEventListener('resize', fit); fit();
+matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener?.('change', fit);
 function toWorld(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -449,6 +454,8 @@ document.querySelectorAll('#speed button').forEach((b) => b.onclick = () => { se
 $('#btnReset').onclick = () => { audio.sfx('click'); startLevel(S.level); };
 $('#btnHint').onclick = () => showHint();
 $('#btnMenu').onclick = () => pauseMenu();
+function applyMute() { audio.setMuted(!!Save.options.mute); $('#btnMute').textContent = Save.options.mute ? '🔇' : '🔊'; }
+$('#btnMute').onclick = () => { Save.options.mute = !Save.options.mute; Save.store(); applyMute(); };
 
 function showHint() {
   const sol = S.level.solution || [];
@@ -691,6 +698,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
   try { if (native?.version) VERSION = await native.version(); } catch { /* keep default */ }
   setLang(Save.options.lang);
   audio.setVolumes(Save.options.music, Save.options.sfx);
+  applyMute();
+  await loadSprites();
   applyStaticText();
   if (Save.options.fullscreen) setFullscreen(true);
   await document.fonts?.ready;
@@ -699,5 +708,5 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
   checkUpdate();
   document.addEventListener('pointerdown', () => { audio.init(); audio.ctx?.resume(); if (!audio.timer && audio.track) { const tr = audio.track; audio.track = null; audio.play(tr); } }, { once: true });
   requestAnimationFrame(frame);
-  window.__ibra = { S, startLevel, ALL_LEVELS, Save, mapScreen, openEditor };   // for debugging / tests
+  window.__ibra = { S, startLevel, ALL_LEVELS, Save, mapScreen, openEditor, renderer };   // for debugging / tests
 })();

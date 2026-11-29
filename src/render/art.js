@@ -1,6 +1,7 @@
 // Vector art: penguins, gadgets, coins, entry/exit, hazards, decor. All drawn in code so it
 // stays sharp at any resolution. Each draw function draws with its anchor at (0,0) = feet/ground.
 import { GADGETS } from '../engine/gadgets.js';
+import { SPRITES, drawSpritePenguin } from './sprites.js';
 
 const TAU = Math.PI * 2;
 
@@ -27,15 +28,22 @@ function radg(ctx, x, y, r0, r1, stops) {
 
 // ---------------- PENGUIN ----------------
 // p: {dir, anim, state, spin, vx, vy}; hat: cosmetic id
-export function drawPenguin(ctx, p, hat, scale = 1, friend = false) {
+// fx: { sx, sy } squash & stretch anchored at the feet, { rim } back-light colour for dark scenes
+export function drawPenguin(ctx, p, hat, scale = 1, friend = false, fx = {}) {
+  const sheet = friend ? (SPRITES.friend || SPRITES.penguin) : SPRITES.penguin;
+  if (sheet && drawSpritePenguin(sheet, ctx, p, friend && !SPRITES.friend ? 'scarf' : hat, scale, fx, drawHat)) return;
   ctx.save();
   ctx.translate(p.x, p.y);
+  if (fx.sx) ctx.scale(fx.sx, fx.sy);
   ctx.scale(scale * p.dir, scale);
   const t = p.anim || 0;
   const walking = p.state === 'walk';
   const air = p.state === 'air';
+  const floating = air && p.floating > 0;
+  const panic = air && !p.spin && !floating && (p.vy || 0) > 5.5;
   let tilt = 0, bob = 0;
   if (walking) { tilt = Math.sin(t * 0.32) * 0.13; bob = Math.abs(Math.sin(t * 0.32)) * 2.2; }
+  else if (!air) { bob = Math.sin(t * 0.05) * 1.1; }                          // idle breathing
   if (air && p.spin) tilt = t * 0.25;
   else if (air) tilt = Math.max(-0.5, Math.min(0.5, (p.vy || 0) * 0.04));
   ctx.translate(0, -bob);
@@ -48,6 +56,12 @@ export function drawPenguin(ctx, p, hat, scale = 1, friend = false) {
   }
   ctx.translate(0, -24);
   ctx.rotate(tilt);
+  // back-light rim so dark penguins separate from dark caves / night
+  if (fx.rim) {
+    ctx.fillStyle = fx.rim;
+    ctx.beginPath(); ctx.ellipse(-1.6, -1, 16.6, 24.4, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(0.6, -18.2, 14, 0, TAU); ctx.fill();
+  }
   // body
   ctx.fillStyle = lg(ctx, -14, -26, 14, 22, [[0, '#3b4560'], [0.5, '#1b2133'], [1, '#0d111c']]);
   ctx.beginPath(); ctx.ellipse(0, 0, 15, 23, 0, 0, TAU); ctx.fill();
@@ -55,7 +69,7 @@ export function drawPenguin(ctx, p, hat, scale = 1, friend = false) {
   ctx.fillStyle = lg(ctx, 0, -14, 6, 22, [[0, '#ffffff'], [1, '#d9e4f2']]);
   ctx.beginPath(); ctx.ellipse(4, 4, 10, 17, 0.05, 0, TAU); ctx.fill();
   // flipper
-  const fl = air ? -1.1 + Math.sin(t * 0.8) * 0.4 : (walking ? Math.sin(t * 0.32) * 0.35 : 0.1);
+  const fl = panic ? -1.7 + Math.sin(t * 1.7) * 0.7 : floating ? -2.1 + Math.sin(t * 0.3) * 0.15 : air ? -1.1 + Math.sin(t * 0.8) * 0.4 : (walking ? Math.sin(t * 0.32) * 0.35 : 0.1);
   ctx.save(); ctx.translate(-9, -4); ctx.rotate(fl);
   ctx.fillStyle = '#141a29';
   ctx.beginPath(); ctx.ellipse(-2, 10, 4.5, 12, 0.25, 0, TAU); ctx.fill();
@@ -69,8 +83,8 @@ export function drawPenguin(ctx, p, hat, scale = 1, friend = false) {
   // eye
   const blink = (Math.floor(t / 7) % 23) === 0;
   ctx.fillStyle = '#10131c';
-  if (blink) { ctx.fillRect(6, -19, 6, 1.6); } else {
-    ctx.beginPath(); ctx.arc(9, -18.5, 3.1, 0, TAU); ctx.fill();
+  if (blink && !panic) { ctx.fillRect(6, -19, 6, 1.6); } else {
+    ctx.beginPath(); ctx.arc(9, -18.5, panic ? 3.9 : 3.1, 0, TAU); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(10, -19.6, 1.1, 0, TAU); ctx.fill();
   }
   // cheek
@@ -159,6 +173,10 @@ export function drawGadget(ctx, g, t, opts = {}) {
   ctx.translate(g.x, g.y);
   if (opts.ghost) ctx.globalAlpha = 0.6;
   const def = GADGETS[g.type];
+  if (def.ground && !opts.icon && !opts.ghost) {
+    ctx.fillStyle = 'rgba(10,14,24,0.3)';
+    ctx.beginPath(); ctx.ellipse(2, -1, g.type === 'turner' ? 16 : 40, 7, 0, 0, TAU); ctx.fill();
+  }
   switch (g.type) {
     case 'cannon': {
       const a = def.angles[g.rot] * Math.PI / 180;
@@ -354,6 +372,11 @@ export function drawExit(ctx, ex, theme, t, glow = 0) {
 export function drawHazard(ctx, h, theme, t) {
   ctx.save();
   const col = { ice: ['#e0f7ff', '#5fb4d6'], jungle: ['#a3b18a', '#3a4a22'], desert: ['#fef3c7', '#a16207'], cave: ['#e9d5ff', '#7c3aed'], night: ['#f1f5f9', '#475569'] }[theme] || ['#ddd', '#555'];
+  // reserved signal hue: every hazard glows warning-red, whatever the theme's palette
+  const pulse = 0.55 + Math.sin(t * 0.09) * 0.25;
+  const glow = ctx.createLinearGradient(0, h.y + h.h, 0, h.y - 34);
+  glow.addColorStop(0, `rgba(255,60,60,${0.42 * pulse})`); glow.addColorStop(1, 'rgba(255,60,60,0)');
+  ctx.fillStyle = glow; ctx.fillRect(h.x - 6, h.y - 34, h.w + 12, h.h + 34);
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(h.x, h.y + h.h - 6, h.w, 6);
   const n = Math.max(2, Math.round(h.w / 18));
   const sw = h.w / n;
@@ -363,6 +386,8 @@ export function drawHazard(ctx, h, theme, t) {
     ctx.beginPath(); ctx.moveTo(x, h.y + h.h); ctx.lineTo(x + sw / 2, h.y + h.h - tall); ctx.lineTo(x + sw, h.y + h.h); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath(); ctx.moveTo(x + sw * 0.5, h.y + h.h - tall); ctx.lineTo(x + sw * 0.3, h.y + h.h); ctx.lineTo(x + sw * 0.45, h.y + h.h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(255,70,70,${0.75 + pulse * 0.25})`;
+    ctx.beginPath(); ctx.moveTo(x + sw * 0.5, h.y + h.h - tall); ctx.lineTo(x + sw * 0.32, h.y + h.h - tall * 0.62); ctx.lineTo(x + sw * 0.68, h.y + h.h - tall * 0.62); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
 }

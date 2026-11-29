@@ -1,5 +1,8 @@
 {
-  "version": "1.0.2",
+  "version": "1.1.0",
   "url": "https://ibraprogram.netlify.app/",
-  "notes": { "ar": "رابط موقع برامجي بشاشة حول", "en": "Apps website link in About" }
+  "notes": {
+    "ar": "رسوم أوضح بدقة الشاشة الحقيقية، إضاءة وظلال وضباب، خامات أغنى، حركة أنعم للبطاريق، فخاخ واضحة، زر كتم الصوت",
+    "en": "Sharper hi-DPI rendering, lighting, shadows and haze, richer materials, smoother penguin animation, clearer hazards, mute button"
+  }
 }

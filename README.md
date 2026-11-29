@@ -67,3 +67,11 @@ tools/sim.mjs  أداة فحص المراحل ورسم مسار البطاريق
 الموسيقى: لكل منطقة اسم ملف — `menu`, `ice`, `jungle`, `desert`, `cave`, `night` (مثال: `src/assets/music/desert.mp3`).
 
 الخط: Cairo (رخصة SIL OFL).
+
+## الشخصيات بالصور
+
+تگدر تبدّل رسم البطاريق بصور (sprite sheets) — المواصفات والخطوات في [docs/SPRITES.md](docs/SPRITES.md).
+
+## شكر
+
+اتجاه الرسوم والإحساس باللعب (الإضاءة، الظلال، الضباب، squash & stretch، مستويات الاهتزاز، لون الخطر) طُبّق حسب مراجع `openmotion-game` من مشروع [nexu-io/opengame](https://github.com/nexu-io/opengame). ما نُسخ منها كود.
