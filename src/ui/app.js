@@ -18,7 +18,7 @@ const hud = $('#hud'), topbar = $('#topbar'), selbar = $('#selbar');
 const renderer = new Renderer(canvas);
 const audio = new Audio();
 const native = window.ibra || null;           // Electron bridge (preload.cjs)
-let VERSION = '1.1.0';
+let VERSION = '1.1.1';
 
 // ---------------- update check ----------------
 // Reads version.json from the project (edit that file to announce a new version).

@@ -30,17 +30,23 @@ jobs:
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Build NSIS installer
         run: npx electron-builder --win nsis --x64 --publish never
+      - name: Pack installer into a ZIP (installer + welcome + install guide)
+        run: node tools/make-zip.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: IBRA-PENGUINS-Setup
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.zip
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
           name: IBRA PENGUINS v${{ steps.v.outputs.version }}
           make_latest: true
-          files: dist/IBRA-PENGUINS-Setup-${{ steps.v.outputs.version }}.exe
+          files: |
+            dist/IBRA-PENGUINS-v${{ steps.v.outputs.version }}.zip
+            dist/IBRA-PENGUINS-Setup-${{ steps.v.outputs.version }}.exe
           body: |
             IBRA PENGUINS v${{ steps.v.outputs.version }}
             برمجة وتطوير إبراهيم الخزرجي — https://ibraprogram.netlify.app/

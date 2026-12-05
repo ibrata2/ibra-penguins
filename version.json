@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "url": "https://ibraprogram.netlify.app/",
   "notes": {
-    "ar": "رسوم أوضح بدقة الشاشة الحقيقية، إضاءة وظلال وضباب، خامات أغنى، حركة أنعم للبطاريق، فخاخ واضحة، زر كتم الصوت",
-    "en": "Sharper hi-DPI rendering, lighting, shadows and haze, richer materials, smoother penguin animation, clearer hazards, mute button"
+    "ar": "التحميل صار ملف مضغوط فيه ملف التنصيب وملف ترحيب وتعليمات التنصيب",
+    "en": "Download is now a ZIP with the installer, a welcome note and install instructions"
   }
 }
